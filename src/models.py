@@ -25,9 +25,11 @@ class ModelRegistry:
     def get_all_models(self) -> Dict[str, ModelConfig]:
         return self._models
 
-# Example Configuration
+# Default configuration with example models
 registry = ModelRegistry()
 registry.add_model(ModelConfig("gpt-4o", ModelType.PAID, "https://api.openai.com/v1/chat/completions", 5.0))
+registry.add_model(ModelConfig("claude-3.5", ModelType.PAID, "https://api.anthropic.com/v1/messages", 8.0))
+registry.add_model(ModelConfig("qwen-max", ModelType.PAID, "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation", 2.5))
 registry.add_model(ModelConfig("llama-3-70b", ModelType.LOCAL, "http://localhost:11434", 0.0))
 
 if __name__ == "__main__":
