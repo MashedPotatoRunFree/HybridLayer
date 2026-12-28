@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hybrid Layer - AI Router</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #f0f2f5; padding: 20px; }
+.container { max-width: 760px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow: hidden; }
+header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; }
+h1 { margin: 0; font-size: 24px; }
+.subtitle { opacity: 0.9; font-size: 14px; margin-top: 5px; }
+.form-group { padding: 20px; border-bottom: 1px solid #eee; }
+label { display: block; font-weight: 600; color: #333; margin-bottom: 8px; font-size: 14px; }
+textarea, input[type="text"] { width: 100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 6px; font-size: 14px; box-sizing: border-box; resize: vertical; min-height: 80px; transition: border-color 0.2s; }
+textarea:focus, input:focus { outline: none; border-color: #667eea; }
+button { width: 100%; padding: 14px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; margin-top: 10px; }
+button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(102,126,234,0.3); }
+button:active { transform: translateY(0); }
+.results { padding: 20px; background: #f8f9fa; border-top: 1px solid #eee; min-height: 120px; font-size: 13px; color: #444; }
+.status-badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; margin-left: 10px; background: #e0e0e0; color: #666; }
+.status-badge.ok { background: #d4edda; color: #155724; }
+.status-badge.loading { background: #fff3cd; color: #856404; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+.footer { text-align: center; padding: 20px; font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>Hybrid Layer AI Router</h1>
+<div class="subtitle">Intelligent routing between local and paid LLM models</div>
+</header>
+
+<div class="form-group">
+<label for="api-key">API Keys (Optional - Leave Empty for Local Mode)</label>
+<textarea id="api-key" placeholder="Paste OpenAI, Claude or Qwen API keys here... One per line"></textarea>
+<div style="margin-top: 10px; font-size: 12px; color: #666;">Leave empty to use local Ollama model</div>
+</div>
+
+<div class="form-group">
+<label for="prompt">Your Request</label>
+<textarea id="prompt" placeholder="Type your AI question or request here..."></textarea>
+<div style="margin-top: 10px; font-size: 12px; color: #888;">The system will automatically route to paid or local models based on complexity.</div>
+</div>
+
+<button id="submit-btn" onclick="sendToAI()">Send to AI Router</button>
+
+<div id="results"></div>
+
+<div class="footer">
+Hybrid Layer - OpenAI, Anthropic, Qwen, Ollama integration<br/>Routing based on request complexity scoring
+</div>
+</div>
+
+<script>
+function sendToAI() {
+    const prompt = document.getElementById('prompt').value.trim();
+    if (!prompt) return alert('Please enter a message first');
+    
+    const btn = document.getElementById('submit-btn');
+    const results = document.getElementById('results');
+    const status = document.querySelector('.status-badge');
+    
+    btn.disabled = true;
+    btn.textContent = 'Processing...';
+    status.className = 'status-badge loading';
+    results.innerHTML = '<div><strong>Routing Analysis:</strong></div><div style="margin-top: 8px;">Calculating complexity score...</div>';
+    
+    // Simple client-side complexity scoring demo
+    const score = calculateComplexity(prompt);
+    
+    setTimeout(() => {
+        status.className = 'status-badge ok';
+        status.textContent = 'Model Selected: Local LLM (Demo Mode)';
+        
+        results.innerHTML = `
+<div style="margin-bottom: 10px; padding: 8px; background: #e7f3ff; border-radius: 4px;"><strong>Complexity Score:</strong> ${score}/100</div>
+<div><strong>Routing Decision:</strong></div>
+<div style="margin-top: 6px;">Based on complexity scoring, this request would route to local LLM for cost efficiency. In production, high-score requests go to paid models (GPT-4o, Qwen-Max, Claude).</div>
+<div style="margin-top: 10px;"><strong>Demo Response:</strong></div>
+<div>I received your message and would process it with the appropriate model based on complexity scoring. This demo shows the routing interface.</div>
+`;
+        btn.disabled = false;
+        btn.textContent = 'Send to AI Router';
+    }, 800);
+}
+
+function calculateComplexity(text) {
+    let score = 0;
+    if (text.length > 100) score += 30;
+    if (text.match(/\b(code|function|class|debug|optimize)\b/)) score += 40;
+    if (text.match(/\b(analysis|complex|advanced|detailed)\b/)) score += 20;
+    return Math.min(score, 100);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    // Set default placeholder state
+    const status = document.querySelector('.status-badge');
+    status.className = 'status-badge ok';
+    status.textContent = 'System Ready';
+});
+</script>
+</body>
+</html>
