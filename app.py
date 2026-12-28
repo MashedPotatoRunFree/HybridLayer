@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hybrid Layer - AI Router with request tracking."""
+"""Hybrid Layer - AI Router with request retrieval endpoint."""
 
 from flask import Flask, request, jsonify, render_template_string
 import time
@@ -12,8 +12,8 @@ app = Flask(__name__)
 config = {"OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": "", "DASHSCOPE_API_KEY": "", "LOCAL_LLM_HOST": "http://localhost:11434"}
 start_time = datetime.datetime.now()
 
-# Request tracking
-request_log = []
+# Request tracking with storage
+request_store = {}
 metrics = {
     "requests_total": 0,
     "chat_requests": 0,
@@ -77,15 +77,19 @@ def chat():
     log_entry = {
         "request_id": request_id,
         "timestamp": datetime.datetime.now().isoformat(),
-        "prompt_preview": prompt[:100],
+        "prompt": prompt,
         "routing": "LOCAL_MODEL",
         "complexity": score,
+        "response": response_text,
         "response_time_ms": (end_time - start) * 1000
     }
-    request_log.append(log_entry)
+    request_store[request_id] = log_entry
     
-    if len(request_log) > 100:
-        request_log = request_log[-100:]
+    if len(request_store) > 500:
+        # Remove oldest entries
+        oldest_keys = list(request_store.keys())[:100]
+        for k in oldest_keys:
+            del request_store[k]
     
     return jsonify({
         "routing": "LOCAL_MODEL", 
@@ -117,9 +121,23 @@ def get_metrics():
         "errors_total": metrics["errors_total"],
         "avg_response_time_ms": round(avg_time, 2),
         "routing_decisions": metrics["routing_decisions"],
-        "recent_requests_count": len(request_log)
+        "recent_requests_count": len(request_store)
     }
     return jsonify(metrics_json)
+
+@app.route('/api/request/<request_id>', methods=['GET'])
+def get_request(request_id):
+    """Retrieve a specific request by ID."""
+    if request_id in request_store:
+        return jsonify(request_store[request_id])
+    else:
+        return jsonify({"error": f"Request {request_id} not found"}), 404
+
+@app.route('/api/recent-requests', methods=['GET'])
+def get_recent():
+    """Get the most recent requests."""
+    limit = int(request.args.get('limit', '10'))
+    return jsonify(list(request_store.values())[:limit])
 
 if __name__ == '__main__':
     import threading
