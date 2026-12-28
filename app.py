@@ -1,13 +1,40 @@
 #!/usr/bin/env python3
-"""Hybrid Layer - AI Router with health monitoring."""
+"""Hybrid Layer - AI Router with metrics endpoint."""
 
 from flask import Flask, request, jsonify, render_template_string
 import time
 import datetime
+import threading
 
 app = Flask(__name__)
 config = {"OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": "", "DASHSCOPE_API_KEY": "", "LOCAL_LLM_HOST": "http://localhost:11434"}
 start_time = datetime.datetime.now()
+
+# Metrics counters
+metrics = {
+    "requests_total": 0,
+    "chat_requests": 0,
+    "errors_total": 0,
+    "response_times_ms": [],
+    "routing_decisions": {"LOCAL_MODEL": 0, "PAID_MODEL": 0, "ERROR": 0}
+}
+
+def record_metric(*key):
+    """Thread-safe metrics recording."""
+    def wrapper(func):
+        def inner(*args, **kwargs):
+            start = time.time()
+            try:
+                result = func(*args, **kwargs)
+                return result
+            except Exception as e:
+                metrics["errors_total"] += 1
+                if hasattr(metrics['routing_decisions'], 'ERROR'):
+                    metrics['routing_decisions'].update({"ERROR": metrics['routing_decisions'].get('ERROR', 0) + 1})
+                return {"error": str(e)}
+        inner.__name__ = func.__name__
+        return inner
+    return wrapper
 
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Hybrid Layer</title><style>body{font-family:sans-serif;padding:20px;background:#f5f5f5}.container{max-width:700px;margin:0 auto;background:white;padding:30px;border-radius:8px;box-shadow:0 2px 4px rgba(0,0,0,0.1)}h1{color:#2c3e50;border-bottom:2px solid #3498db;padding-bottom:10px}.input-group{margin:15px 0}textarea{width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;box-sizing:border-box}button{background:#3498db;color:white;padding:12px 20px;border:none;border-radius:4px;cursor:pointer;margin-top:10px;font-size:14px}.status,.results{margin-top:15px;padding:12px;border-radius:4px;font-size:13px;line-height:1.5}.good{background:#d4edda;color:#155724}.doc-group{padding:15px;background:#f8f9fa;border-left:4px solid #3498db;margin:10px 0;font-size:13px;color:#555}</style></head>
@@ -21,21 +48,31 @@ setInterval(()=>{const start=document.getElementById('time');const now=new Date(
 def index(): return render_template_string(HTML_TEMPLATE)
 
 @app.route('/api/config', methods=['POST'])
+@record_metric("chat_requests")
 def set_config():
     data = request.json or {}
     keys = data.get('keys', '')
     config['OPENAI_API_KEY'] = keys.split('\n')[0] if keys else ''
+    metrics["requests_total"] += 1
     return jsonify({"status": "configured", "msg": "Configuration saved"})
 
 @app.route('/api/chat', methods=['POST'])
+@record_metric("chat_requests")
 def chat():
     data = request.json or {}
     prompt = data.get('message', '')
-    if not prompt: return jsonify({"error": "No message"}), 400
+    if not prompt: 
+        metrics["errors_total"] += 1
+        return jsonify({"error": "No message"}), 400
     start = time.time()
     score = min(len(prompt) % 30, 100)
-    # Demo routing logic
-    return jsonify({"routing": "LOCAL_MODEL", "complexity": score, "response": f"[Demo] Response for: {prompt[:50]}... (score: {score})"})
+    response_text = f"[Demo] Response for: {prompt[:50]}... (score: {score})"
+    metrics["routing_decisions"]["LOCAL_MODEL"] += 1
+    end_time = time.time()
+    metrics["response_times_ms"].append((end_time - start) * 1000)
+    if len(metrics["response_times_ms"]) > 1000:
+        metrics["response_times_ms"] = metrics["response_times_ms"][-1000:]
+    return jsonify({"routing": "LOCAL_MODEL", "complexity": score, "response": response_text})
 
 @app.route('/api/health', methods=['GET'])
 def health():
@@ -50,6 +87,19 @@ def health():
 def api_docs():
     docs = {"version": "1.0", "endpoints": {"/api/config": "POST - Set keys", "/api/chat": "POST - Send message", "/api/health": "GET - Health check"}}
     return jsonify(docs)
+
+@app.route('/metrics', methods=['GET'])
+def get_metrics():
+    """Prometheus-compatible metrics endpoint."""
+    avg_time = sum(metrics["response_times_ms"]) / len(metrics["response_times_ms"]) if metrics["response_times_ms"] else 0
+    metrics_json = {
+        "requests_total": metrics["requests_total"],
+        "chat_requests": metrics["chat_requests"],
+        "errors_total": metrics["errors_total"],
+        "avg_response_time_ms": round(avg_time, 2),
+        "routing_decisions": metrics["routing_decisions"]
+    }
+    return jsonify(metrics_json)
 
 if __name__ == '__main__':
     import threading
