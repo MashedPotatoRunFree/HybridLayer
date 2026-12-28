@@ -27,7 +27,7 @@ class ModelRegistry:
 
 # Example Configuration
 registry = ModelRegistry()
-registry.add_model(ModelConfig("gpt-4o", ModelType.PAID, "https://api.openai.com/v1", 5.0))
+registry.add_model(ModelConfig("gpt-4o", ModelType.PAID, "https://api.openai.com/v1/chat/completions", 5.0))
 registry.add_model(ModelConfig("llama-3-70b", ModelType.LOCAL, "http://localhost:11434", 0.0))
 
 if __name__ == "__main__":
