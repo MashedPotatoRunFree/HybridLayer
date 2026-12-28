@@ -15,7 +15,10 @@ Create a layer that combines paid LLM models (e.g., GPT-4o, Claude 3.5) and self
 
 ## Implementation Roadmap
 - [x] Phase 1: Basic Router (Rule-based)
-- [ ] Phase 2: Complexity Scoring (Small local model or heuristic)
+- [>] Phase 2: Complexity Scoring (Small local model or heuristic)
+    - [ ] Define Gatekeeper scoring interface
+    - [ ] Implement Model-based Scorer (LLM-based classification)
+    - [ ] Integrate ModelScorer into Router
 - [ ] Phase 3: Cost/Performance Logging
 - [ ] Phase 4: Automated Feedback Loop (Refining routing rules based on quality scores)
 
