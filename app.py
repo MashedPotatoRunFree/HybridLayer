@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Hybrid Layer - AI Router with metrics endpoint."""
+"""Hybrid Layer - AI Router with request tracking."""
 
 from flask import Flask, request, jsonify, render_template_string
 import time
 import datetime
 import threading
+import uuid
+import hashlib
 
 app = Flask(__name__)
 config = {"OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": "", "DASHSCOPE_API_KEY": "", "LOCAL_LLM_HOST": "http://localhost:11434"}
 start_time = datetime.datetime.now()
 
-# Metrics counters
+# Request tracking
+request_log = []
 metrics = {
     "requests_total": 0,
     "chat_requests": 0,
@@ -20,7 +23,6 @@ metrics = {
 }
 
 def record_metric(*key):
-    """Thread-safe metrics recording."""
     def wrapper(func):
         def inner(*args, **kwargs):
             start = time.time()
@@ -29,8 +31,6 @@ def record_metric(*key):
                 return result
             except Exception as e:
                 metrics["errors_total"] += 1
-                if hasattr(metrics['routing_decisions'], 'ERROR'):
-                    metrics['routing_decisions'].update({"ERROR": metrics['routing_decisions'].get('ERROR', 0) + 1})
                 return {"error": str(e)}
         inner.__name__ = func.__name__
         return inner
@@ -66,13 +66,33 @@ def chat():
         return jsonify({"error": "No message"}), 400
     start = time.time()
     score = min(len(prompt) % 30, 100)
+    request_id = str(uuid.uuid4())[:8]
     response_text = f"[Demo] Response for: {prompt[:50]}... (score: {score})"
     metrics["routing_decisions"]["LOCAL_MODEL"] += 1
     end_time = time.time()
     metrics["response_times_ms"].append((end_time - start) * 1000)
     if len(metrics["response_times_ms"]) > 1000:
         metrics["response_times_ms"] = metrics["response_times_ms"][-1000:]
-    return jsonify({"routing": "LOCAL_MODEL", "complexity": score, "response": response_text})
+    
+    log_entry = {
+        "request_id": request_id,
+        "timestamp": datetime.datetime.now().isoformat(),
+        "prompt_preview": prompt[:100],
+        "routing": "LOCAL_MODEL",
+        "complexity": score,
+        "response_time_ms": (end_time - start) * 1000
+    }
+    request_log.append(log_entry)
+    
+    if len(request_log) > 100:
+        request_log = request_log[-100:]
+    
+    return jsonify({
+        "routing": "LOCAL_MODEL", 
+        "complexity": score, 
+        "response": response_text,
+        "request_id": request_id
+    })
 
 @app.route('/api/health', methods=['GET'])
 def health():
@@ -90,14 +110,14 @@ def api_docs():
 
 @app.route('/metrics', methods=['GET'])
 def get_metrics():
-    """Prometheus-compatible metrics endpoint."""
     avg_time = sum(metrics["response_times_ms"]) / len(metrics["response_times_ms"]) if metrics["response_times_ms"] else 0
     metrics_json = {
         "requests_total": metrics["requests_total"],
         "chat_requests": metrics["chat_requests"],
         "errors_total": metrics["errors_total"],
         "avg_response_time_ms": round(avg_time, 2),
-        "routing_decisions": metrics["routing_decisions"]
+        "routing_decisions": metrics["routing_decisions"],
+        "recent_requests_count": len(request_log)
     }
     return jsonify(metrics_json)
 
